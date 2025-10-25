@@ -100,6 +100,8 @@ def train_fn(
     rank: int,
     world_size: int,
     master_port: int,
+    is_training: int,
+    prune: int,
     dataset_name: str = "ml-20m",
     max_sequence_length: int = 200,
     positional_sampling_ratio: float = 1.0,
@@ -124,7 +126,7 @@ def train_fn(
     top_k_method: str = "MIPSBruteForceTopK",
     eval_interval: int = 100,
     full_eval_every_n: int = 1,
-    save_ckpt_every_n: int = 1000,
+    save_ckpt_every_n: int = 1,
     partial_eval_num_iters: int = 32,
     embedding_module_type: str = "local",
     item_embedding_dim: int = 240,
@@ -143,6 +145,7 @@ def train_fn(
     logging.info(f"Training model on rank {rank}.")
     setup(rank, world_size, master_port)
 
+    # if is_training == 1:
     dataset = get_reco_dataset(
         dataset_name=dataset_name,
         max_sequence_length=max_sequence_length,
@@ -167,6 +170,7 @@ def train_fn(
         drop_last=world_size > 1,
     )
 
+    # if is_training == 1:
     model_debug_str = main_module
     if embedding_module_type == "local":
         embedding_module: EmbeddingModule = LocalEmbeddingModule(
@@ -266,15 +270,15 @@ def train_fn(
     model = model.to(device)
     ar_loss = ar_loss.to(device)
     negatives_sampler = negatives_sampler.to(device)
-    model = DDP(model, device_ids=[rank], broadcast_buffers=False)
+    # model = DDP(model, device_ids=[rank], broadcast_buffers=False)
 
-    # TODO: wrap in create_optimizer.
-    opt = torch.optim.AdamW(
-        model.parameters(),
-        lr=learning_rate,
-        betas=(0.9, 0.98),
-        weight_decay=weight_decay,
-    )
+    # # TODO: wrap in create_optimizer.
+    # opt = torch.optim.AdamW(
+    #     model.parameters(),
+    #     lr=learning_rate,
+    #     betas=(0.9, 0.98),
+    #     weight_decay=weight_decay,
+    # )
 
     date_str = date.today().strftime("%Y-%m-%d")
     model_subfolder = f"{dataset_name}-l{max_sequence_length}"
@@ -301,36 +305,168 @@ def train_fn(
     last_training_time = time.time()
     torch.autograd.set_detect_anomaly(True)
 
-    batch_id = 0
-    epoch = 0
-    for epoch in range(num_epochs):
-        if train_data_sampler is not None:
-            train_data_sampler.set_epoch(epoch)
-        if eval_data_sampler is not None:
-            eval_data_sampler.set_epoch(epoch)
-        model.train()
-        for row in iter(train_data_loader):
-            seq_features, target_ids, target_ratings = movielens_seq_features_from_row(
-                row,
-                device=device,
-                max_output_length=gr_output_length + 1,
-            )
+    if is_training == 1:
+        model = DDP(model, device_ids=[rank], broadcast_buffers=False)
+        # TODO: wrap in create_optimizer.
+        opt = torch.optim.AdamW(
+            model.parameters(),
+            lr=learning_rate,
+            betas=(0.9, 0.98),
+            weight_decay=weight_decay,
+        )
 
-            if (batch_id % eval_interval) == 0:
-                model.eval()
-
-                eval_state = get_eval_state(
-                    model=model.module,
-                    all_item_ids=dataset.all_item_ids,
-                    negatives_sampler=negatives_sampler,
-                    top_k_module_fn=lambda item_embeddings, item_ids: get_top_k_module(
-                        top_k_method=top_k_method,
-                        model=model.module,
-                        item_embeddings=item_embeddings,
-                        item_ids=item_ids,
-                    ),
+        batch_id = 0
+        epoch = 0
+        for epoch in range(num_epochs):
+            if train_data_sampler is not None:
+                train_data_sampler.set_epoch(epoch)
+            if eval_data_sampler is not None:
+                eval_data_sampler.set_epoch(epoch)
+            model.train()
+            for row in iter(train_data_loader):
+                seq_features, target_ids, target_ratings = movielens_seq_features_from_row(
+                    row,
                     device=device,
-                    float_dtype=torch.bfloat16 if main_module_bf16 else None,
+                    max_output_length=gr_output_length + 1,
+                )
+
+                if (batch_id % eval_interval) == 0:
+                    model.eval()
+
+                    eval_state = get_eval_state(
+                        model=model.module,
+                        all_item_ids=dataset.all_item_ids,
+                        negatives_sampler=negatives_sampler,
+                        top_k_module_fn=lambda item_embeddings, item_ids: get_top_k_module(
+                            top_k_method=top_k_method,
+                            model=model.module,
+                            item_embeddings=item_embeddings,
+                            item_ids=item_ids,
+                        ),
+                        device=device,
+                        float_dtype=torch.bfloat16 if main_module_bf16 else None,
+                    )
+                    eval_dict = eval_metrics_v2_from_tensors(
+                        eval_state,
+                        model.module,
+                        seq_features,
+                        target_ids=target_ids,
+                        target_ratings=target_ratings,
+                        user_max_batch_size=eval_user_max_batch_size,
+                        dtype=torch.bfloat16 if main_module_bf16 else None,
+                    )
+                    add_to_summary_writer(
+                        writer, batch_id, eval_dict, prefix="eval", world_size=world_size
+                    )
+                    logging.info(
+                        f"rank {rank}:  batch-stat (eval): iter {batch_id} (epoch {epoch}): "
+                        + f"NDCG@10 {_avg(eval_dict['ndcg@10'], world_size):.4f}, "
+                        f"HR@10 {_avg(eval_dict['hr@10'], world_size):.4f}, "
+                        f"HR@50 {_avg(eval_dict['hr@50'], world_size):.4f}, "
+                        + f"MRR {_avg(eval_dict['mrr'], world_size):.4f} "
+                    )
+                    model.train()
+
+                # TODO: consider separating this out?
+                B, N = seq_features.past_ids.shape
+                seq_features.past_ids.scatter_(
+                    dim=1,
+                    index=seq_features.past_lengths.view(-1, 1),
+                    src=target_ids.view(-1, 1),
+                )
+
+                opt.zero_grad()
+                input_embeddings = model.module.get_item_embeddings(seq_features.past_ids)
+                seq_embeddings = model(
+                    past_lengths=seq_features.past_lengths,
+                    past_ids=seq_features.past_ids,
+                    past_embeddings=input_embeddings,
+                    past_payloads=seq_features.past_payloads,
+                )  # [B, X]
+
+                supervision_ids = seq_features.past_ids
+
+                if sampling_strategy == "in-batch":
+                    # get_item_embeddings currently assume 1-d tensor.
+                    in_batch_ids = supervision_ids.view(-1)
+                    negatives_sampler.process_batch(
+                        ids=in_batch_ids,
+                        presences=(in_batch_ids != 0),
+                        embeddings=model.module.get_item_embeddings(in_batch_ids),
+                    )
+                else:
+                    # pyre-fixme[16]: `InBatchNegativesSampler` has no attribute
+                    #  `_item_emb`.
+                    negatives_sampler._item_emb = model.module._embedding_module._item_emb
+
+                ar_mask = supervision_ids[:, 1:] != 0
+                loss, aux_losses = ar_loss(
+                    lengths=seq_features.past_lengths,  # [B],
+                    output_embeddings=seq_embeddings[:, :-1, :],  # [B, N-1, D]
+                    supervision_ids=supervision_ids[:, 1:],  # [B, N-1]
+                    supervision_embeddings=input_embeddings[:, 1:, :],  # [B, N - 1, D]
+                    supervision_weights=ar_mask.float(),
+                    negatives_sampler=negatives_sampler,
+                    **seq_features.past_payloads,
+                )  # [B, N]
+
+                main_loss = loss.detach().clone()
+                loss = get_weighted_loss(loss, aux_losses, weights=loss_weights or {})
+
+                if rank == 0:
+                    assert writer is not None
+                    writer.add_scalar("losses/ar_loss", loss, batch_id)
+                    writer.add_scalar("losses/main_loss", main_loss, batch_id)
+
+                loss.backward()
+
+                # Optional linear warmup.
+                if batch_id < num_warmup_steps:
+                    lr_scalar = min(1.0, float(batch_id + 1) / num_warmup_steps)
+                    for pg in opt.param_groups:
+                        pg["lr"] = lr_scalar * learning_rate
+                    lr = lr_scalar * learning_rate
+                else:
+                    lr = learning_rate
+
+                if (batch_id % eval_interval) == 0:
+                    logging.info(
+                        f" rank: {rank}, batch-stat (train): step {batch_id} "
+                        f"(epoch {epoch} in {time.time() - last_training_time:.2f}s): {loss:.6f}"
+                    )
+                    last_training_time = time.time()
+                    if rank == 0:
+                        assert writer is not None
+                        writer.add_scalar("loss/train", loss, batch_id)
+                        writer.add_scalar("lr", lr, batch_id)
+
+                opt.step()
+
+                batch_id += 1
+
+            def is_full_eval(epoch: int) -> bool:
+                return (epoch % full_eval_every_n) == 0
+
+            # eval per epoch
+            eval_dict_all = None
+            eval_start_time = time.time()
+            model.eval()
+            eval_state = get_eval_state(
+                model=model.module,
+                all_item_ids=dataset.all_item_ids,
+                negatives_sampler=negatives_sampler,
+                top_k_module_fn=lambda item_embeddings, item_ids: get_top_k_module(
+                    top_k_method=top_k_method,
+                    model=model.module,
+                    item_embeddings=item_embeddings,
+                    item_ids=item_ids,
+                ),
+                device=device,
+                float_dtype=torch.bfloat16 if main_module_bf16 else None,
+            )
+            for eval_iter, row in enumerate(iter(eval_data_loader)):
+                seq_features, target_ids, target_ratings = movielens_seq_features_from_row(
+                    row, device=device, max_output_length=gr_output_length + 1
                 )
                 eval_dict = eval_metrics_v2_from_tensors(
                     eval_state,
@@ -341,197 +477,296 @@ def train_fn(
                     user_max_batch_size=eval_user_max_batch_size,
                     dtype=torch.bfloat16 if main_module_bf16 else None,
                 )
-                add_to_summary_writer(
-                    writer, batch_id, eval_dict, prefix="eval", world_size=world_size
-                )
-                logging.info(
-                    f"rank {rank}:  batch-stat (eval): iter {batch_id} (epoch {epoch}): "
-                    + f"NDCG@10 {_avg(eval_dict['ndcg@10'], world_size):.4f}, "
-                    f"HR@10 {_avg(eval_dict['hr@10'], world_size):.4f}, "
-                    f"HR@50 {_avg(eval_dict['hr@50'], world_size):.4f}, "
-                    + f"MRR {_avg(eval_dict['mrr'], world_size):.4f} "
-                )
-                model.train()
 
-            # TODO: consider separating this out?
-            B, N = seq_features.past_ids.shape
-            seq_features.past_ids.scatter_(
-                dim=1,
-                index=seq_features.past_lengths.view(-1, 1),
-                src=target_ids.view(-1, 1),
-            )
+                if eval_dict_all is None:
+                    eval_dict_all = {}
+                    for k, v in eval_dict.items():
+                        eval_dict_all[k] = []
 
-            opt.zero_grad()
-            input_embeddings = model.module.get_item_embeddings(seq_features.past_ids)
-            seq_embeddings = model(
-                past_lengths=seq_features.past_lengths,
-                past_ids=seq_features.past_ids,
-                past_embeddings=input_embeddings,
-                past_payloads=seq_features.past_payloads,
-            )  # [B, X]
-
-            supervision_ids = seq_features.past_ids
-
-            if sampling_strategy == "in-batch":
-                # get_item_embeddings currently assume 1-d tensor.
-                in_batch_ids = supervision_ids.view(-1)
-                negatives_sampler.process_batch(
-                    ids=in_batch_ids,
-                    presences=(in_batch_ids != 0),
-                    embeddings=model.module.get_item_embeddings(in_batch_ids),
-                )
-            else:
-                # pyre-fixme[16]: `InBatchNegativesSampler` has no attribute
-                #  `_item_emb`.
-                negatives_sampler._item_emb = model.module._embedding_module._item_emb
-
-            ar_mask = supervision_ids[:, 1:] != 0
-            loss, aux_losses = ar_loss(
-                lengths=seq_features.past_lengths,  # [B],
-                output_embeddings=seq_embeddings[:, :-1, :],  # [B, N-1, D]
-                supervision_ids=supervision_ids[:, 1:],  # [B, N-1]
-                supervision_embeddings=input_embeddings[:, 1:, :],  # [B, N - 1, D]
-                supervision_weights=ar_mask.float(),
-                negatives_sampler=negatives_sampler,
-                **seq_features.past_payloads,
-            )  # [B, N]
-
-            main_loss = loss.detach().clone()
-            loss = get_weighted_loss(loss, aux_losses, weights=loss_weights or {})
-
-            if rank == 0:
-                assert writer is not None
-                writer.add_scalar("losses/ar_loss", loss, batch_id)
-                writer.add_scalar("losses/main_loss", main_loss, batch_id)
-
-            loss.backward()
-
-            # Optional linear warmup.
-            if batch_id < num_warmup_steps:
-                lr_scalar = min(1.0, float(batch_id + 1) / num_warmup_steps)
-                for pg in opt.param_groups:
-                    pg["lr"] = lr_scalar * learning_rate
-                lr = lr_scalar * learning_rate
-            else:
-                lr = learning_rate
-
-            if (batch_id % eval_interval) == 0:
-                logging.info(
-                    f" rank: {rank}, batch-stat (train): step {batch_id} "
-                    f"(epoch {epoch} in {time.time() - last_training_time:.2f}s): {loss:.6f}"
-                )
-                last_training_time = time.time()
-                if rank == 0:
-                    assert writer is not None
-                    writer.add_scalar("loss/train", loss, batch_id)
-                    writer.add_scalar("lr", lr, batch_id)
-
-            opt.step()
-
-            batch_id += 1
-
-        def is_full_eval(epoch: int) -> bool:
-            return (epoch % full_eval_every_n) == 0
-
-        # eval per epoch
-        eval_dict_all = None
-        eval_start_time = time.time()
-        model.eval()
-        eval_state = get_eval_state(
-            model=model.module,
-            all_item_ids=dataset.all_item_ids,
-            negatives_sampler=negatives_sampler,
-            top_k_module_fn=lambda item_embeddings, item_ids: get_top_k_module(
-                top_k_method=top_k_method,
-                model=model.module,
-                item_embeddings=item_embeddings,
-                item_ids=item_ids,
-            ),
-            device=device,
-            float_dtype=torch.bfloat16 if main_module_bf16 else None,
-        )
-        for eval_iter, row in enumerate(iter(eval_data_loader)):
-            seq_features, target_ids, target_ratings = movielens_seq_features_from_row(
-                row, device=device, max_output_length=gr_output_length + 1
-            )
-            eval_dict = eval_metrics_v2_from_tensors(
-                eval_state,
-                model.module,
-                seq_features,
-                target_ids=target_ids,
-                target_ratings=target_ratings,
-                user_max_batch_size=eval_user_max_batch_size,
-                dtype=torch.bfloat16 if main_module_bf16 else None,
-            )
-
-            if eval_dict_all is None:
-                eval_dict_all = {}
                 for k, v in eval_dict.items():
-                    eval_dict_all[k] = []
+                    eval_dict_all[k] = eval_dict_all[k] + [v]
+                del eval_dict
 
-            for k, v in eval_dict.items():
-                eval_dict_all[k] = eval_dict_all[k] + [v]
-            del eval_dict
+                if (eval_iter + 1 >= partial_eval_num_iters) and (not is_full_eval(epoch)):
+                    logging.info(
+                        f"Truncating epoch {epoch} eval to {eval_iter + 1} iters to save cost.."
+                    )
+                    break
 
-            if (eval_iter + 1 >= partial_eval_num_iters) and (not is_full_eval(epoch)):
-                logging.info(
-                    f"Truncating epoch {epoch} eval to {eval_iter + 1} iters to save cost.."
-                )
-                break
+            assert eval_dict_all is not None
+            for k, v in eval_dict_all.items():
+                eval_dict_all[k] = torch.cat(v, dim=-1)
 
-        assert eval_dict_all is not None
-        for k, v in eval_dict_all.items():
-            eval_dict_all[k] = torch.cat(v, dim=-1)
+            ndcg_10 = _avg(eval_dict_all["ndcg@10"], world_size=world_size)
+            ndcg_50 = _avg(eval_dict_all["ndcg@50"], world_size=world_size)
+            hr_10 = _avg(eval_dict_all["hr@10"], world_size=world_size)
+            hr_50 = _avg(eval_dict_all["hr@50"], world_size=world_size)
+            mrr = _avg(eval_dict_all["mrr"], world_size=world_size)
 
-        ndcg_10 = _avg(eval_dict_all["ndcg@10"], world_size=world_size)
-        ndcg_50 = _avg(eval_dict_all["ndcg@50"], world_size=world_size)
-        hr_10 = _avg(eval_dict_all["hr@10"], world_size=world_size)
-        hr_50 = _avg(eval_dict_all["hr@50"], world_size=world_size)
-        mrr = _avg(eval_dict_all["mrr"], world_size=world_size)
-
-        add_to_summary_writer(
-            writer,
-            batch_id=epoch,
-            metrics=eval_dict_all,
-            prefix="eval_epoch",
-            world_size=world_size,
-        )
-        if full_eval_every_n > 1 and is_full_eval(epoch):
             add_to_summary_writer(
                 writer,
                 batch_id=epoch,
                 metrics=eval_dict_all,
-                prefix="eval_epoch_full",
+                prefix="eval_epoch",
                 world_size=world_size,
             )
-        if rank == 0 and epoch > 0 and (epoch % save_ckpt_every_n) == 0:
+            if full_eval_every_n > 1 and is_full_eval(epoch):
+                add_to_summary_writer(
+                    writer,
+                    batch_id=epoch,
+                    metrics=eval_dict_all,
+                    prefix="eval_epoch_full",
+                    world_size=world_size,
+                )
+            if rank == 0 and epoch > 0 and (epoch % save_ckpt_every_n) == 0:
+                torch.save(
+                    {
+                        "epoch": epoch,
+                        "model_state_dict": model.state_dict(),
+                        "optimizer_state_dict": opt.state_dict(),
+                    },
+                    f"./ckpts20m/{model_desc}_ep{epoch}",
+                )
+
+            logging.info(
+                f"rank {rank}: eval @ epoch {epoch} in {time.time() - eval_start_time:.2f}s: "
+                f"NDCG@10 {ndcg_10:.4f}, NDCG@50 {ndcg_50:.4f}, HR@10 {hr_10:.4f}, HR@50 {hr_50:.4f}, MRR {mrr:.4f}"
+            )
+            last_training_time = time.time()
+
+        if rank == 0:
+            if writer is not None:
+                writer.flush()
+                writer.close()
+
             torch.save(
                 {
                     "epoch": epoch,
                     "model_state_dict": model.state_dict(),
                     "optimizer_state_dict": opt.state_dict(),
                 },
-                f"./ckpts/{model_desc}_ep{epoch}",
+                f"./ckpts20m/{model_desc}_ep{epoch}",
             )
-
-        logging.info(
-            f"rank {rank}: eval @ epoch {epoch} in {time.time() - eval_start_time:.2f}s: "
-            f"NDCG@10 {ndcg_10:.4f}, NDCG@50 {ndcg_50:.4f}, HR@10 {hr_10:.4f}, HR@50 {hr_50:.4f}, MRR {mrr:.4f}"
+        cleanup()
+    else:
+        from collections import OrderedDict
+        # model_path = "./ckpts/ml-1m-l200/HSTU-b8-h2-dqk25-dv25-lsilud0.2-ad0.0_DotProduct_local-l2-eps1e-06_ssl-t0.05-n128-b128-lr0.001-wu0-wd0-2025-10-17_ep100"
+        # model_path = "./ckpts/ml-20m-l200/HSTU-b16-h8-dqk32-dv32-lsilud0.2-ad0.0_DotProduct_local-l2-eps1e-06_ssl-t0.05-n128-b128-lr0.001-wu0-wd0-2025-10-20_ep43"
+        model_path = "./ckpts20m/ml-20m-l200/HSTU-b12-h8-dqk32-dv32-lsilud0.2-ad0.0_DotProduct_local-l2-eps1e-06_ssl-t0.05-n128-b128-lr0.001-wu0-wd0-2025-10-21_ep100"
+        
+        ckpt = torch.load(model_path, map_location=f"cuda:{device}")
+        state_dict_raw = ckpt.get("model_state_dict", ckpt)
+        state_dict = OrderedDict(
+            (k[7:] if k.startswith("module.") else k, v) for k, v in state_dict_raw.items()
         )
-        last_training_time = time.time()
+        
+        def infer_num_items(sd, emb_dim):
+            for k in [
+                "item_embedding.weight",
+                "items_embedding.weight", 
+                "embedding_item.weight",
+                "embed_items.weight",
+            ]:
+                if k in sd:
+                    return sd[k].shape[0], sd[k].shape[1], k
+            best = None
+            for k, v in sd.items():
+                if v.ndim == 2 and v.shape[1] == emb_dim:
+                    if best is None or v.shape[0] > best[0]:
+                        best = (v.shape[0], v.shape[1], k)
+            if best is None:
+                raise RuntimeError("cannot infer num_items from state_dict")
+            return best
+        
+        num_items, inferred_dim, used_key = infer_num_items(state_dict, item_embedding_dim)
+        assert inferred_dim == item_embedding_dim, f"embedding dim not match: ckpt={inferred_dim}, gin={item_embedding_dim}"
+        
+        # reconstruct model for inference
+        # model = get_sequential_encoder(
+        #     module_type=main_module,
+        #     max_sequence_length=dataset.max_sequence_length,
+        #     max_output_length=gr_output_length + 1,
+        #     embedding_module=embedding_module,
+        #     interaction_module=interaction_module,
+        #     input_preproc_module=input_preproc_module,
+        #     output_postproc_module=output_postproc_module,
+        #     verbose=True,
+        # )
+        
+        # if main_module_bf16:
+        #     model = model.to(torch.bfloat16)
+        # model = model.to(device)
+        
+        missing, unexpected = model.load_state_dict(state_dict, strict=False)
+        model = DDP(model, device_ids=[rank], broadcast_buffers=False)
+        # from torchinfo import summary
+        # summary(model, input_size=(local_batch_size, seq_len, embed_dim))
+        total_params = sum(p.numel() for p in model.parameters())
+        print(f"Total parameters: {total_params}")
+        
+        logging.info(f"missing keys: {missing}")
+        logging.info(f"unexpected keys: {unexpected}")
 
-    if rank == 0:
-        if writer is not None:
-            writer.flush()
-            writer.close()
+        def benchmark_inference_speed(model, dataloader, device, num_batches=100):
+            """Benchmark inference speed"""
+            model.eval()
+            times = []
+            eval_state = get_eval_state(
+                model=model.module,
+                all_item_ids=dataset.all_item_ids,
+                negatives_sampler=negatives_sampler,
+                top_k_module_fn=lambda item_embeddings, item_ids: get_top_k_module(
+                    top_k_method=top_k_method,
+                    model=model.module,
+                    item_embeddings=item_embeddings,
+                    item_ids=item_ids,
+                ),
+                device=device,
+                float_dtype=torch.bfloat16 if main_module_bf16 else None,
+            )
+            
+            with torch.no_grad():
+                eval_dict_all = None
+                for i, batch in enumerate(dataloader):
+                    if i >= num_batches:
+                        break
+                    seq_features, target_ids, target_ratings = movielens_seq_features_from_row(
+                        batch, device=device, max_output_length=gr_output_length + 1
+                    )
+                    start_time = time.time()
+                    eval_dict = eval_metrics_v2_from_tensors(
+                        eval_state,
+                        model.module,
+                        seq_features,
+                        target_ids=target_ids,
+                        target_ratings=target_ratings,
+                        user_max_batch_size=eval_user_max_batch_size,
+                        dtype=torch.bfloat16 if main_module_bf16 else None,
+                    )
+                    # torch.cuda.synchronize()  # 确保GPU操作完成
+                    batch_time = time.time() - start_time
+                    times.append(batch_time)
+                    
+                    if eval_dict_all is None:
+                        eval_dict_all = {}
+                        for k, v in eval_dict.items():
+                            eval_dict_all[k] = []
+                    for k, v in eval_dict.items():
+                        eval_dict_all[k] = eval_dict_all[k] + [v]
+                    del eval_dict
+                    
+            
+            avg_time = sum(times) / len(times)
+            logging.info(f"Inference avg time per batch @ {avg_time:.4f}s")
+            assert eval_dict_all is not None
+            for k, v in eval_dict_all.items():
+                eval_dict_all[k] = torch.cat(v, dim=-1)
+            ndcg_10 = _avg(eval_dict_all["ndcg@10"], world_size=world_size)
+            ndcg_50 = _avg(eval_dict_all["ndcg@50"], world_size=world_size)
+            hr_10 = _avg(eval_dict_all["hr@10"], world_size=world_size)
+            hr_50 = _avg(eval_dict_all["hr@50"], world_size=world_size)
+            mrr = _avg(eval_dict_all["mrr"], world_size=world_size)
+            logging.info(
+                f"NDCG@10 {ndcg_10:.4f}, NDCG@50 {ndcg_50:.4f}, HR@10 {hr_10:.4f}, HR@50 {hr_50:.4f}, MRR {mrr:.4f}"
+            )
+            return avg_time
+            
+        pre_prune_speed = benchmark_inference_speed(model, eval_data_loader, device)
+        
+        if prune == 1:
+            from wanda.lib.prune import prune_wanda_hstu
+            # # 在剪枝前添加
+            # torch.backends.cuda.matmul.allow_sparse_2_4 = True
+            # torch.backends.cuda.matmul.allow_tf32 = False  # 确保精度
+            
+            logging.info("Start Wanda Pruning...")
+            
+            # Set pruning parameters
+            # class PruneArgs:
+            #     def __init__(self):
+            #         self.sparsity_ratio = 0.5  # 50% sparsity
+            #         self.sparsity_type = "2:4" # ["unstructured", "2:4", "4:8"]
+            #         self.nsamples = 128  # number of calibration samples
+            #         self.use_variant = False  # whether to use wanda variant
+            #         self.seed = random_seed
+            
+            # prune_args = PruneArgs()
+            
+            # # wanda pruning
+            # prune_wanda_hstu(
+            #     args=prune_args,
+            #     model=model,
+            #     dataloader=train_data_loader,
+            #     device=device,
+            #     seq_features_fn=movielens_seq_features_from_row,
+            #     gr_output_length=gr_output_length,
+            #     prune_n=0 if prune_args.sparsity_type == "unstructured" else int(prune_args.sparsity_type[0]),
+            #     prune_m=0 if prune_args.sparsity_type == "unstructured" else int(prune_args.sparsity_type[2])
+            # )
+            
+            logging.info("Wanda Pruning complete")
+            post_prune_speed = benchmark_inference_speed(model, eval_data_loader, device)
+            speedup_ratio = pre_prune_speed / post_prune_speed
+            logging.info(f"Speedup ratio: {speedup_ratio:.2f}x")
 
-        torch.save(
-            {
-                "epoch": epoch,
-                "model_state_dict": model.state_dict(),
-                "optimizer_state_dict": opt.state_dict(),
-            },
-            f"./ckpts/{model_desc}_ep{epoch}",
-        )
+        # ------------------------------------------#
+        # from collections import OrderedDict
+        # # model_path = "./ckpts/ml-1m-l200/HSTU-b8-h2-dqk25-dv25-lsilud0.2-ad0.0_DotProduct_local-l2-eps1e-06_ssl-t0.05-n128-b128-lr0.001-wu0-wd0-2025-10-17_ep100"
+        # model_path = "./ckpts/ml-20m-l200/HSTU-b16-h8-dqk32-dv32-lsilud0.2-ad0.0_DotProduct_local-l2-eps1e-06_ssl-t0.05-n128-b128-lr0.001-wu0-wd0-2025-10-20_ep43"
+        
+        # ckpt = torch.load(model_path, map_location=f"cuda:{device}")
+        # state_dict_raw = ckpt.get("model_state_dict", ckpt)
+        # state_dict = OrderedDict(
+        #     (k[7:] if k.startswith("module.") else k, v) for k, v in state_dict_raw.items()
+        # )
+        
+        # def infer_num_items(sd, emb_dim):
+        #     for k in [
+        #         "item_embedding.weight",
+        #         "items_embedding.weight", 
+        #         "embedding_item.weight",
+        #         "embed_items.weight",
+        #     ]:
+        #         if k in sd:
+        #             return sd[k].shape[0], sd[k].shape[1], k
+        #     best = None
+        #     for k, v in sd.items():
+        #         if v.ndim == 2 and v.shape[1] == emb_dim:
+        #             if best is None or v.shape[0] > best[0]:
+        #                 best = (v.shape[0], v.shape[1], k)
+        #     if best is None:
+        #         raise RuntimeError("无法从 state_dict 推断 num_items")
+        #     return best
+        
+        # num_items, inferred_dim, used_key = infer_num_items(state_dict, item_embedding_dim)
+        # assert inferred_dim == item_embedding_dim, f"embedding 维度不一致：ckpt={inferred_dim}, gin={item_embedding_dim}"
+        
+        # hstu_num_blocks = gin.query_parameter("hstu_encoder.num_blocks")
+        # hstu_num_heads = gin.query_parameter("hstu_encoder.num_heads")
+        # hstu_dqk = gin.query_parameter("hstu_encoder.dqk")
+        # hstu_dv = gin.query_parameter("hstu_encoder.dv")
+        # hstu_dropout = gin.query_parameter("hstu_encoder.linear_dropout_rate")
+        
+        # # 重新创建模型用于推理
+        # model = get_sequential_encoder(
+        #     module_type=main_module,
+        #     max_sequence_length=dataset.max_sequence_length,
+        #     max_output_length=gr_output_length + 1,
+        #     embedding_module=embedding_module,
+        #     interaction_module=interaction_module,
+        #     input_preproc_module=input_preproc_module,
+        #     output_postproc_module=output_postproc_module,
+        #     verbose=True,
+        # )
+        
+        # if main_module_bf16:
+        #     model = model.to(torch.bfloat16)
+        # model = model.to(device)
+        
+        # missing, unexpected = model.load_state_dict(state_dict, strict=False)
+        # model = DDP(model, device_ids=[rank], broadcast_buffers=False)
+        # logging.info(f"missing keys: {missing}")
+        # logging.info(f"unexpected keys: {unexpected}")
 
-    cleanup()
+        # # ------------------------------------------#
+        # print("load finish continue train")

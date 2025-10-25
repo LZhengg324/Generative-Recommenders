@@ -48,6 +48,8 @@ def delete_flags(FLAGS, keys_to_delete: List[str]) -> None:  # pyre-ignore [2]
 delete_flags(flags.FLAGS, ["gin_config_file", "master_port"])
 flags.DEFINE_string("gin_config_file", None, "Path to the config file.")
 flags.DEFINE_integer("master_port", 12355, "Master port.")
+flags.DEFINE_integer("is_training", 1, "Training? 1 for training, 0 for evaluation.")
+flags.DEFINE_integer("prune", 0, "Prune? 1 for pruning, 0 for not pruning.")
 FLAGS = flags.FLAGS  # pyre-ignore [5]
 
 
@@ -56,13 +58,15 @@ def mp_train_fn(
     world_size: int,
     master_port: int,
     gin_config_file: Optional[str],
+    is_training: int,
+    prune: int,
 ) -> None:
     if gin_config_file is not None:
         # Hack as absl doesn't support flag parsing inside multiprocessing.
         logging.info(f"Rank {rank}: loading gin config from {gin_config_file}")
         gin.parse_config_file(gin_config_file)
 
-    train_fn(rank, world_size, master_port)
+    train_fn(rank, world_size, master_port, is_training, prune)
 
 
 def _main(argv) -> None:  # pyre-ignore [2]
@@ -71,7 +75,7 @@ def _main(argv) -> None:  # pyre-ignore [2]
     mp.set_start_method("forkserver")
     mp.spawn(
         mp_train_fn,
-        args=(world_size, FLAGS.master_port, FLAGS.gin_config_file),
+        args=(world_size, FLAGS.master_port, FLAGS.gin_config_file, FLAGS.is_training, FLAGS.prune),
         nprocs=world_size,
         join=True,
     )

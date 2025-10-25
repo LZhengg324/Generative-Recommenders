@@ -33,6 +33,10 @@ A GPU with 24GB or more HBM should work for most datasets.
 ```bash
 CUDA_VISIBLE_DEVICES=0 python3 main.py --gin_config_file=configs/ml-1m/hstu-sampled-softmax-n128-large-final.gin --master_port=12345
 ```
+new cmd to get started
+```bash
+CUDA_VISIBLE_DEVICES=0 python3 main.py --gin_config_file=configs/ml-20m/hstu-sampled-softmax-n128-large-final-copy.gin --master_port=12345 --is_training 0 --prune 1
+```
 
 Other configurations are included in configs/ml-1m, configs/ml-20m, and configs/amzn-books to make reproducing these experiments easier.
 

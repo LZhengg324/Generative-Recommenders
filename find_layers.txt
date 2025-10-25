@@ -1,0 +1,282 @@
+name: , type: <class 'generative_recommenders.research.modeling.sequential.hstu.HSTU'>, module: HSTU(
+  (_ndp_module): DotProductSimilarity()
+  (_embedding_module): LocalEmbeddingModule(
+    (_item_emb): Embedding(131263, 256, padding_idx=0)
+  )
+  (_input_features_preproc): LearnablePositionalEmbeddingInputFeaturesPreprocessor(
+    (_pos_emb): Embedding(211, 256)
+    (_emb_dropout): Dropout(p=0.2, inplace=False)
+  )
+  (_output_postproc): L2NormEmbeddingPostprocessor()
+  (_hstu): HSTUJagged(
+    (_attention_layers): ModuleList(
+      (0-11): 12 x SequentialTransductionUnitJagged(
+        (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+        (_o): Linear(in_features=256, out_features=256, bias=True)
+      )
+    )
+  )
+)
+name: , type: <class 'generative_recommenders.research.modeling.sequential.hstu.HSTU'>, module: HSTU(
+  (_ndp_module): DotProductSimilarity()
+  (_embedding_module): LocalEmbeddingModule(
+    (_item_emb): Embedding(131263, 256, padding_idx=0)
+  )
+  (_input_features_preproc): LearnablePositionalEmbeddingInputFeaturesPreprocessor(
+    (_pos_emb): Embedding(211, 256)
+    (_emb_dropout): Dropout(p=0.2, inplace=False)
+  )
+  (_output_postproc): L2NormEmbeddingPostprocessor()
+  (_hstu): HSTUJagged(
+    (_attention_layers): ModuleList(
+      (0-11): 12 x SequentialTransductionUnitJagged(
+        (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+        (_o): Linear(in_features=256, out_features=256, bias=True)
+      )
+    )
+  )
+)
+name: _embedding_module, type: <class 'generative_recommenders.research.modeling.sequential.embedding_modules.LocalEmbeddingModule'>, module: LocalEmbeddingModule(
+  (_item_emb): Embedding(131263, 256, padding_idx=0)
+)
+name: , type: <class 'generative_recommenders.research.modeling.sequential.hstu.HSTU'>, module: HSTU(
+  (_ndp_module): DotProductSimilarity()
+  (_embedding_module): LocalEmbeddingModule(
+    (_item_emb): Embedding(131263, 256, padding_idx=0)
+  )
+  (_input_features_preproc): LearnablePositionalEmbeddingInputFeaturesPreprocessor(
+    (_pos_emb): Embedding(211, 256)
+    (_emb_dropout): Dropout(p=0.2, inplace=False)
+  )
+  (_output_postproc): L2NormEmbeddingPostprocessor()
+  (_hstu): HSTUJagged(
+    (_attention_layers): ModuleList(
+      (0-11): 12 x SequentialTransductionUnitJagged(
+        (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+        (_o): Linear(in_features=256, out_features=256, bias=True)
+      )
+    )
+  )
+)
+name: _input_features_preproc, type: <class 'generative_recommenders.research.modeling.sequential.input_features_preprocessors.LearnablePositionalEmbeddingInputFeaturesPreprocessor'>, module: LearnablePositionalEmbeddingInputFeaturesPreprocessor(
+  (_pos_emb): Embedding(211, 256)
+  (_emb_dropout): Dropout(p=0.2, inplace=False)
+)
+name: _input_features_preproc, type: <class 'generative_recommenders.research.modeling.sequential.input_features_preprocessors.LearnablePositionalEmbeddingInputFeaturesPreprocessor'>, module: LearnablePositionalEmbeddingInputFeaturesPreprocessor(
+  (_pos_emb): Embedding(211, 256)
+  (_emb_dropout): Dropout(p=0.2, inplace=False)
+)
+name: , type: <class 'generative_recommenders.research.modeling.sequential.hstu.HSTU'>, module: HSTU(
+  (_ndp_module): DotProductSimilarity()
+  (_embedding_module): LocalEmbeddingModule(
+    (_item_emb): Embedding(131263, 256, padding_idx=0)
+  )
+  (_input_features_preproc): LearnablePositionalEmbeddingInputFeaturesPreprocessor(
+    (_pos_emb): Embedding(211, 256)
+    (_emb_dropout): Dropout(p=0.2, inplace=False)
+  )
+  (_output_postproc): L2NormEmbeddingPostprocessor()
+  (_hstu): HSTUJagged(
+    (_attention_layers): ModuleList(
+      (0-11): 12 x SequentialTransductionUnitJagged(
+        (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+        (_o): Linear(in_features=256, out_features=256, bias=True)
+      )
+    )
+  )
+)
+name: , type: <class 'generative_recommenders.research.modeling.sequential.hstu.HSTU'>, module: HSTU(
+  (_ndp_module): DotProductSimilarity()
+  (_embedding_module): LocalEmbeddingModule(
+    (_item_emb): Embedding(131263, 256, padding_idx=0)
+  )
+  (_input_features_preproc): LearnablePositionalEmbeddingInputFeaturesPreprocessor(
+    (_pos_emb): Embedding(211, 256)
+    (_emb_dropout): Dropout(p=0.2, inplace=False)
+  )
+  (_output_postproc): L2NormEmbeddingPostprocessor()
+  (_hstu): HSTUJagged(
+    (_attention_layers): ModuleList(
+      (0-11): 12 x SequentialTransductionUnitJagged(
+        (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+        (_o): Linear(in_features=256, out_features=256, bias=True)
+      )
+    )
+  )
+)
+name: _hstu, type: <class 'generative_recommenders.research.modeling.sequential.hstu.HSTUJagged'>, module: HSTUJagged(
+  (_attention_layers): ModuleList(
+    (0-11): 12 x SequentialTransductionUnitJagged(
+      (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+      (_o): Linear(in_features=256, out_features=256, bias=True)
+    )
+  )
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.0, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.0, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.1, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.1, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.2, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.2, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.3, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.3, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.4, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.4, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.5, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.5, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.6, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.6, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.7, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.7, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.8, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.8, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.9, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.9, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.10, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.10, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers, type: <class 'torch.nn.modules.container.ModuleList'>, module: ModuleList(
+  (0-11): 12 x SequentialTransductionUnitJagged(
+    (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+    (_o): Linear(in_features=256, out_features=256, bias=True)
+  )
+)
+name: _hstu._attention_layers.11, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
+name: _hstu._attention_layers.11, type: <class 'generative_recommenders.research.modeling.sequential.hstu.SequentialTransductionUnitJagged'>, module: SequentialTransductionUnitJagged(
+  (_rel_attn_bias): RelativeBucketedTimeAndPositionBasedBias()
+  (_o): Linear(in_features=256, out_features=256, bias=True)
+)
